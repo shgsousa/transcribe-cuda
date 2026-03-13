@@ -8,6 +8,7 @@ import time
 import datetime
 from pathlib import Path
 import tqdm
+import torch
 
 # --- Environment Setup for Accelerated Downloads ---
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
@@ -155,12 +156,20 @@ def main():
     base_filename, _ = os.path.splitext(input_path)
     audio_path = f"{base_filename}.wav"
 
-    device = "cpu"
-    print("Running on CPU.")
-    # On CPU, float16 is not supported, switch to a compatible type if user provides it
-    if args.compute_type == "float16":
-        args.compute_type = "int8"
-        print("Switched compute_type from 'float16' to 'int8' for CPU compatibility.")
+    if torch.cuda.is_available():
+        device = "cuda"
+        print(f"Running on GPU: {torch.cuda.get_device_name(0)}")
+        # Default to float16 on CUDA for best performance; only override if user explicitly set int8
+        if args.compute_type == "int8":
+            args.compute_type = "float16"
+            print("Using compute_type 'float16' for GPU.")
+    else:
+        device = "cpu"
+        print("CUDA not available. Running on CPU.")
+        # float16 is not supported on CPU
+        if args.compute_type == "float16":
+            args.compute_type = "int8"
+            print("Switched compute_type from 'float16' to 'int8' for CPU compatibility.")
 
 
     # --- 2. Audio Processing ---
@@ -192,7 +201,11 @@ def main():
 
         # Use tqdm to display a progress bar based on audio duration
         segments_list = []
-        total_duration = round(info.duration, 2)
+        if info.duration is not None:
+            total_duration = round(info.duration, 2)
+        else:
+            total_duration = round(audio.shape[0] / 16000, 2)  # Fallback
+
         last_progress = 0
         with tqdm.tqdm(total=total_duration, desc="Transcribing segments") as pbar:
             for segment in segments_generator:
@@ -243,10 +256,9 @@ def main():
         diarize_model = Pipeline.from_pretrained(
             "pyannote/speaker-diarization-3.1",
             use_auth_token=hf_token
-        )
+        ).to(torch.device(device))
         
-        with tqdm.tqdm(total=total_duration, desc="Diarizing speakers") as pbar:
-            diarize_segments = diarize_model(audio_path, hook=pbar.update)
+        diarize_segments = diarize_model(audio_path)
         result = assign_speakers_to_segments(diarize_segments, result)
         
         print("Transcription complete.")

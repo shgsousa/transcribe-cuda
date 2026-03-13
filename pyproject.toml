@@ -3,7 +3,7 @@ name = "transcribe"
 version = "0.1.0"
 description = "A tool to transcribe audio files with speaker diarization."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "torch==2.1.2",
     "torchaudio==2.1.2",
@@ -13,7 +13,23 @@ dependencies = [
     "hf-transfer",
     "safetensors",
     "tqdm",
+    "setuptools<70",
 ]
 
 [project.scripts]
 transcribe = "transcribe:main"
+
+[tool.uv]
+override-dependencies = [
+    "av==12.1.0",
+    "onnxruntime-gpu<1.19.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu121"
+url = "https://download.pytorch.org/whl/cu121"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu121" }]
+torchaudio = [{ index = "pytorch-cu121" }]

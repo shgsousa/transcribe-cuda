@@ -1,91 +1,97 @@
-# Transcription and Diarization Script
+# CUDA-Powered Transcription and Diarization
 
-This script transcribes audio or video files using the WhisperX library and performs speaker diarization using Pyannote.audio. It generates multiple output formats, including SRT, VTT, and a formatted Markdown file.
+This high-performance script transcribes audio or video files using **WhisperX** (leveraging `faster-whisper`) and performs speaker diarization using **Pyannote.audio**. It is specifically optimized for NVIDIA GPUs via **CUDA**, offering significant speedups over CPU-based processing.
+
+## Why CUDA?
+
+Transcribing long audio files with large models (like `large-v2`) is computationally intensive. By using CUDA, this script:
+-   **Speeds up transcription** by up to 10x-20x compared to CPU.
+-   **Enables Parallel Processing**: Uses configurable batch sizes to maximize GPU utilization.
+-   **Optimized Memory Usage**: Automatically switches to `float16` precision on GPUs to balance speed and memory footprint.
+-   **Accurate Alignment**: Leverages GPU-accelerated phonetic alignment for precise word-level timestamps.
 
 ## Features
 
-- **Transcription**: Utilizes the powerful Whisper models for accurate speech-to-text conversion.
-- **Speaker Diarization**: Identifies and assigns different speakers to the transcribed text.
-- **Multiple Output Formats**: Generates `.srt` and `.vtt` subtitle files, as well as a user-friendly Markdown (`.md`) file with speaker labels and paragraph breaks.
-- **Handles Various Inputs**: Can process both audio and video files by extracting the audio stream with ffmpeg.
-- **Customizable**: Allows for selection of different Whisper models, language detection, and other transcription parameters.
+-   **GPU-Accelerated Transcription**: Utilizes NVIDIA CUDA for rapid speech-to-text conversion.
+-   **Speaker Diarization**: Identifies and assigns different speakers using state-of-the-art Pyannote models.
+-   **Automatic Optimization**: Detects your hardware and applies the best compute settings (`float16` for GPU, `int8` for CPU).
+-   **Multiple Output Formats**: Generates `.srt`, `.vtt`, and a beautifully formatted Markdown (`.md`) file.
+-   **Smart Formatting**: The Markdown output includes intelligent paragraph breaking based on speaker changes and natural pauses.
 
 ## Prerequisites
 
 Before you begin, ensure you have the following installed and configured:
 
-1. **Python 3.10+**: Make sure you have a compatible version of Python installed.
-2. **ffmpeg**: The script requires `ffmpeg` to be installed and accessible in your system's PATH. You can download it from [ffmpeg.org](https://ffmpeg.org/download.html).
-3. **Hugging Face Account and Token**: Speaker diarization requires a model from Hugging Face.
-    - Create an account on [Hugging Face](https://huggingface.co/).
-    - Generate an access token in your settings: [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens).
-    - Set the token as an environment variable named `HF_TOKEN`. For example, in PowerShell:
-
-        ```powershell
-        $env:HF_TOKEN = "your_token_here"
-        ```
+1.  **NVIDIA GPU & Drivers**: A CUDA-compatible NVIDIA GPU is required for hardware acceleration. Ensure you have the latest drivers installed.
+2.  **Python 3.11+**: The script is tested on Python 3.11.
+3.  **ffmpeg**: Required for audio extraction. Download from [ffmpeg.org](https://ffmpeg.org/download.html).
+4.  **Hugging Face Account and Token**: Required for speaker diarization models.
+    -   Create an account on [Hugging Face](https://huggingface.co/).
+    -   Generate an access token: [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens).
+    -   Set it as an environment variable: `$env:HF_TOKEN = "your_token_here"` (PowerShell) or `export HF_TOKEN="your_token_here"` (Bash).
 
 ## Installation
 
-1. **Clone the repository or download the files.**
+This project is optimized for **CUDA 12.1**. It is recommended to use `uv` for fast, reproducible dependency management.
 
-2. **Install the required Python packages:**
+### Option 1: Using `uv` (Recommended)
 
-    It is highly recommended to use a virtual environment to avoid conflicts with other projects.
+```powershell
+# Install dependencies and the project in editable mode
+uv sync
+```
 
-    ```bash
-    # Create and activate a virtual environment (optional but recommended)
-    python -m venv .venv
-    source .venv/bin/activate  # On Windows, use `.venv\Scripts\activate`
+### Option 2: Using `pip`
 
-    # Install dependencies
-    pip install -r requirements.txt
-    ```
+```powershell
+# Create and activate a virtual environment
+python -m venv .venv
+.venv\Scripts\activate
 
-## Dependencies
+# Install the project and its dependencies
+pip install -e .
+```
 
-This project relies on several key dependencies that will be automatically installed:
-
-- **PyTorch & Torchaudio**: Deep learning framework required for audio processing and model inference
-- **WhisperX**: Enhanced version of OpenAI's Whisper for speech recognition with improved timestamp alignment
-- **Pyannote.audio**: Speaker diarization toolkit for identifying different speakers
-- **hf-transfer**: Accelerated downloads from Hugging Face model hub
-- **tqdm**: Progress bars for long-running transcription tasks
-- **NumPy**: Numerical computing support
-
-Note: PyTorch installation may take some time and requires significant disk space (several GB).
+> [!TIP]
+> Installing with `pip install -e .` (editable mode) or `uv sync` creates a `transcribe.exe` shim in your virtual environment's `Scripts` folder, allowing you to run the tool directly.
 
 ## Usage
 
-Run the script from your terminal using the following command structure:
+Once installed and the virtual environment is **activated**, you can use the `transcribe` command directly:
 
-```bash
-python transcribe.py --input <path_to_your_file> [options]
+```powershell
+transcribe --input <path_to_file> [options]
 ```
 
-### Required Arguments
-
-- `--input`: The path to the video or audio file you want to transcribe.
+Or, if you prefer using the Python script explicitly:
+```powershell
+python transcribe.py --input <path_to_file> [options]
+```
 
 ### Optional Arguments
 
-- `--model`: The Whisper model to use (e.g., `tiny`, `base`, `small`, `medium`, `large-v2`). Default is `large-v2`.
-- `--language`: The language code of the audio (e.g., `en`, `pt`). If not specified, the script will auto-detect the language.
-- `--batch_size`: The number of audio segments to process in parallel during transcription. A higher value can speed up the process at the cost of higher memory usage. Default is `16`.
-- `--compute_type`: The compute type for the model (e.g., `int8`, `float32`). Default is `int8`.
-- `--align_model`: Path or Hugging Face repo ID for the alignment model.
-- `--align_model_dir`: Directory to cache the alignment model weights.
+-   `--model`: The Whisper model size (`tiny`, `base`, `small`, `medium`, `large-v2`). Default is `large-v2`. Large models benefit significantly from CUDA acceleration.
+-   `--language`: Language code (e.g., `en`, `pt`). Auto-detects if omitted.
+-   `--batch_size`: Number of segments processed in parallel. Increase this (e.g., `32` or `64`) if you have high VRAM (12GB+) to further speed up transcription. Default is `16`.
+-   `--compute_type`: Default is `int8` for CPU and `float16` for GPU. `float16` is automatically selected on CUDA devices for optimal performance.
+-   `--align_model`: Custom alignment model path or repo ID.
 
-### Example
+### Example (CUDA Optimized)
 
-```bash
-python transcribe.py --input "my_video.mp4" --model "medium" --language "en"
+```powershell
+transcribe --input "interview.mp4" --model "large-v2" --batch_size 32
 ```
 
 ## Output
 
-After a successful run, the script will generate three files in the same directory as your input file:
+The script generates three files in the same directory as the input:
+-   **`.srt`**: Subtitles with speaker labels.
+-   **`.vtt`**: WebVTT format for web players.
+-   **`.md`**: Readable Markdown transcription with speaker headings and natural paragraph breaks.
 
-- **`your_file.srt`**: A standard subtitle file with timestamps and speaker labels.
-- **`your_file.vtt`**: A WebVTT subtitle file, suitable for web players.
-- **`your_file.md`**: A Markdown file containing the full transcription, formatted with speaker headings and paragraph breaks for readability.
+## GPU Troubleshooting
+
+If you see "CUDA not available. Running on CPU":
+1.  **Drivers**: Ensure you have the latest NVIDIA drivers installed.
+2.  **PyTorch Verification**: Run `python -c "import torch; print(torch.cuda.is_available())"`. If `False`, your PyTorch installation does not support your GPU/CUDA version.
+3.  **Memory Errors**: If you encounter "Out of Memory" (OOM) errors, reduce the `--batch_size` or use a smaller `--model`.
